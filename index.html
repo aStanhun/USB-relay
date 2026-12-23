@@ -1,142 +1,10 @@
-<!DOCTYPE html>
-<html lang="hu">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kode Dot Relé Vezérlő</title>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #121212;
-            color: #ffffff;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 20px;
-            margin: 0;
-            user-select: none;
-        }
-        h1 { font-size: 1.5rem; margin-bottom: 8px; }
-        #status { font-size: 0.9rem; color: #888; margin-bottom: 20px; }
-        #connectBtn {
-            background-color: #2979ff;
-            color: white;
-            border: none;
-            padding: 14px 28px;
-            font-size: 1rem;
-            border-radius: 12px;
-            cursor: pointer;
-            margin-bottom: 20px;
-            width: 100%;
-            max-width: 400px;
-            font-weight: bold;
-        }
-        .grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            width: 100%;
-            max-width: 400px;
-        }
-        .card {
-            background-color: #1a1a1a;
-            border: 1px solid #2c2c2c;
-            border-radius: 16px;
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .relay-btn {
-            background-color: #242424;
-            border: 2px solid #383838;
-            color: #ccc;
-            padding: 22px 10px;
-            border-radius: 12px;
-            font-size: 1.1rem;
-            font-weight: bold;
-            cursor: pointer;
-            transition: all 0.15s;
-        }
-        .relay-btn.active {
-            background-color: #00c853;
-            border-color: #00e676;
-            color: #000;
-            box-shadow: 0 0 15px rgba(0, 200, 83, 0.4);
-        }
-        .relay-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        
-        /* Csúszka (Toggle Switch) stílusa */
-        .mode-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 0.78rem;
-            color: #999;
-            padding: 0 4px;
-        }
-        .switch {
-            position: relative;
-            display: inline-block;
-            width: 40px;
-            height: 22px;
-        }
-        .switch input { opacity: 0; width: 0; height: 0; }
-        .slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background-color: #333;
-            transition: .2s;
-            border-radius: 22px;
-        }
-        .slider:before {
-            position: absolute;
-            content: "";
-            height: 16px;
-            width: 16px;
-            left: 3px;
-            bottom: 3px;
-            background-color: #bbb;
-            transition: .2s;
-            border-radius: 50%;
-        }
-        input:checked + .slider { background-color: #ff9100; }
-        input:checked + .slider:before {
-            transform: translateX(18px);
-            background-color: #fff;
-        }
-        #panicBtn {
-            margin-top: 20px;
-            background-color: #b71c1c;
-            color: white;
-            border: none;
-            padding: 14px;
-            border-radius: 12px;
-            font-size: 1rem;
-            font-weight: bold;
-            width: 100%;
-            max-width: 400px;
-            cursor: pointer;
-            display: none;
-        }
-        #panicBtn:active { background-color: #d32f2f; }
-    </style>
-</head>
-<body>
-
-    <h1>Relé Vezérlő</h1>
-    <div id="status">Nincs csatlakoztatva</div>
-    <button id="connectBtn">Csatlakozás (BLE)</button>
-
-    <div class="grid" id="relayGrid"></div>
-    <button id="panicBtn">MINDEN KIKAPCSOLÁSA</button>
-
     <script>
         const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
-        const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+        const RX_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+        const TX_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a9";
 
-        let bleCharacteristic = null;
+        let rxCharacteristic = null;
+        let txCharacteristic = null;
         const relayStates = [false, false, false, false];
         const pulseModes = [false, false, false, false];
         const relayNames = ["1. Relé", "2. Relé", "3. Relé", "4. Relé"];
@@ -149,7 +17,6 @@
         const encoder = new TextEncoder();
         const decoder = new TextDecoder();
 
-        // 4 kártya generálása gombbal és módválasztó csúszkával
         relayNames.forEach((name, index) => {
             const card = document.createElement("div");
             card.className = "card";
@@ -196,7 +63,6 @@
             }
         }
 
-        // Bejövő állapotfrissítés feldolgozása az ESP32-től
         function handleNotifications(event) {
             const value = decoder.decode(event.target.value);
             if (value.length >= 4) {
@@ -218,14 +84,14 @@
                 statusText.innerText = "Kapcsolódás...";
                 const server = await device.gatt.connect();
                 const service = await server.getPrimaryService(SERVICE_UUID);
-                bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+                
+                rxCharacteristic = await service.getCharacteristic(RX_CHAR_UUID);
+                txCharacteristic = await service.getCharacteristic(TX_CHAR_UUID);
 
-                // Kétirányú értesítések (Notify) bekapcsolása
-                await bleCharacteristic.startNotifications();
-                bleCharacteristic.addEventListener("characteristicvaluechanged", handleNotifications);
+                await txCharacteristic.startNotifications();
+                txCharacteristic.addEventListener("characteristicvaluechanged", handleNotifications);
 
-                // Jelenlegi állapot lekérése csatlakozáskor
-                await bleCharacteristic.writeValue(encoder.encode("SYNC"));
+                await rxCharacteristic.writeValue(encoder.encode("SYNC"));
 
                 statusText.innerText = "Csatlakozva: " + device.name;
                 statusText.style.color = "#00e676";
@@ -246,29 +112,23 @@
         };
 
         async function triggerRelay(index) {
-            if (!bleCharacteristic) return;
-            let command = "";
-            if (pulseModes[index]) {
-                command = `${index + 1}:P`;
-            } else {
-                const newState = !relayStates[index];
-                command = `${index + 1}:${newState ? 1 : 0}`;
-            }
+            if (!rxCharacteristic) return;
+            let command = pulseModes[index]
+                ? `${index + 1}:P`
+                : `${index + 1}:${!relayStates[index] ? 1 : 0}`;
             try {
-                await bleCharacteristic.writeValue(encoder.encode(command));
+                await rxCharacteristic.writeValue(encoder.encode(command));
             } catch (error) {
                 console.error("Küldési hiba:", error);
             }
         }
 
         panicBtn.onclick = async () => {
-            if (!bleCharacteristic) return;
+            if (!rxCharacteristic) return;
             try {
-                await bleCharacteristic.writeValue(encoder.encode("OFF"));
+                await rxCharacteristic.writeValue(encoder.encode("OFF"));
             } catch (error) {
                 console.error("Küldési hiba:", error);
             }
         };
     </script>
-</body>
-</html>
