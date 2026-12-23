@@ -3,26 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PLC & Relé Vezérlő</title>
+    <title>USB relay V3.0</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #121212;
-            color: #ffffff;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 20px;
-            margin: 0;
+            background-color: #121212; color: #ffffff; display: flex; flex-direction: column;
+            align-items: center; padding: 20px; margin: 0;
         }
         h1 { font-size: 1.4rem; margin-bottom: 6px; }
-        h2 { font-size: 1.1rem; margin: 25px 0 12px 0; color: #bbb; width: 100%; max-width: 400px; border-bottom: 1px solid #2c2c2c; padding-bottom: 6px; }
-        #status { font-size: 0.9rem; color: #888; margin-bottom: 18px; }
-        #connectBtn {
-            background-color: #2979ff; color: white; border: none; padding: 14px 28px;
-            font-size: 1rem; border-radius: 12px; cursor: pointer; margin-bottom: 20px;
-            width: 100%; max-width: 400px; font-weight: bold;
+        #status { font-size: 0.9rem; color: #888; margin-bottom: 16px; }
+        .top-btn {
+            border: none; padding: 13px 24px; font-size: 1rem; border-radius: 12px;
+            cursor: pointer; margin-bottom: 18px; width: 100%; max-width: 400px; font-weight: bold;
         }
+        #connectBtn { background-color: #2979ff; color: white; }
+        #disconnectBtn { background-color: #2c2c2c; color: #ff5252; border: 1px solid #444; display: none; }
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 400px; }
         .card { background-color: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
         .relay-btn {
@@ -39,7 +34,13 @@
         input:checked + .slider { background-color: #ff9100; }
         input:checked + .slider:before { transform: translateX(18px); background-color: #fff; }
         #panicBtn { margin-top: 15px; background-color: #b71c1c; color: white; border: none; padding: 13px; border-radius: 12px; font-size: 0.95rem; font-weight: bold; width: 100%; max-width: 400px; cursor: pointer; display: none; }
-        #vaultSection { width: 100%; max-width: 400px; display: none; flex-direction: column; gap: 10px; }
+        #vaultWrapper { width: 100%; max-width: 400px; margin-top: 18px; display: none; flex-direction: column; }
+        #vaultToggleBtn {
+            background-color: #1e1e1e; color: #e0e0e0; border: 1px solid #333; padding: 13px 16px;
+            border-radius: 12px; font-size: 0.95rem; font-weight: bold; cursor: pointer;
+            display: flex; justify-content: space-between; align-items: center; width: 100%;
+        }
+        #vaultContent { display: none; flex-direction: column; gap: 10px; margin-top: 10px; }
         .input-box { background-color: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
         input[type="text"] { background-color: #242424; border: 1px solid #3a3a3a; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; outline: none; }
         #addBtn { background-color: #2979ff; color: #fff; border: none; padding: 10px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95rem; }
@@ -54,21 +55,27 @@
     </style>
 </head>
 <body>
-    <h1>PLC & Relé Vezérlő</h1>
+    <h1>USB relay V3.0</h1>
     <div id="status">Nincs csatlakoztatva</div>
-    <button id="connectBtn">Csatlakozás (BLE)</button>
+    <button id="connectBtn" class="top-btn">Csatlakozás (BLE)</button>
+    <button id="disconnectBtn" class="top-btn">Lecsatlakozás</button>
     <div class="grid" id="relayGrid"></div>
     <button id="panicBtn">MINDEN KIKAPCSOLÁSA</button>
-    <div id="vaultSection">
-        <h2>Projekt Jelszavak (ESP32 Memória)</h2>
-        <div class="input-box">
-            <input type="text" id="projId" placeholder="Projektszám (pl. PRJ-2026-12)">
-            <input type="text" id="projDesc" placeholder="Eszköz / Megjegyzés (pl. G120C / S7-1200)">
-            <input type="text" id="projPass" placeholder="Jelszó / PIN">
-            <button id="addBtn">Mentés az eszközre</button>
+    <div id="vaultWrapper">
+        <button id="vaultToggleBtn">
+            <span>Projekt Jelszavak</span>
+            <span id="vaultArrow">▼</span>
+        </button>
+        <div id="vaultContent">
+            <div class="input-box">
+                <input type="text" id="projId" placeholder="Projektszám (pl. PRJ-2026-12)">
+                <input type="text" id="projDesc" placeholder="Eszköz / Megjegyzés (pl. G120C / S7-1200)">
+                <input type="text" id="projPass" placeholder="Jelszó / PIN">
+                <button id="addBtn">Mentés az eszközre</button>
+            </div>
+            <input type="text" id="searchInput" placeholder="Keresés projektszámra vagy eszközre...">
+            <div id="projectList" style="display: flex; flex-direction: column; gap: 8px;"></div>
         </div>
-        <input type="text" id="searchInput" placeholder="Keresés projektszámra vagy eszközre...">
-        <div id="projectList" style="display: flex; flex-direction: column; gap: 8px;"></div>
     </div>
 
         <script>
@@ -76,6 +83,7 @@
         const RX_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
         const TX_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a9";
 
+        let bleDevice = null;
         let rxChar = null;
         let txChar = null;
         const relayStates = [false, false, false, false];
@@ -87,13 +95,23 @@
         const grid = document.getElementById("relayGrid");
         const statusText = document.getElementById("status");
         const connectBtn = document.getElementById("connectBtn");
+        const disconnectBtn = document.getElementById("disconnectBtn");
         const panicBtn = document.getElementById("panicBtn");
-        const vaultSection = document.getElementById("vaultSection");
+        const vaultWrapper = document.getElementById("vaultWrapper");
+        const vaultToggleBtn = document.getElementById("vaultToggleBtn");
+        const vaultContent = document.getElementById("vaultContent");
+        const vaultArrow = document.getElementById("vaultArrow");
         const projectList = document.getElementById("projectList");
         const searchInput = document.getElementById("searchInput");
 
         const enc = new TextEncoder();
         const dec = new TextDecoder();
+
+        vaultToggleBtn.onclick = () => {
+            const isOpen = vaultContent.style.display === "flex";
+            vaultContent.style.display = isOpen ? "none" : "flex";
+            vaultArrow.innerText = isOpen ? "▼" : "▲";
+        };
 
         relayNames.forEach((name, idx) => {
             const card = document.createElement("div");
@@ -205,15 +223,29 @@
             }
         }
 
+        function onDisconnected() {
+            statusText.innerText = "Kapcsolat bontva";
+            statusText.style.color = "#ff5252";
+            connectBtn.style.display = "block";
+            disconnectBtn.style.display = "none";
+            panicBtn.style.display = "none";
+            vaultWrapper.style.display = "none";
+            vaultContent.style.display = "none";
+            vaultArrow.innerText = "▼";
+            buttons.forEach(b => b.disabled = true);
+        }
+
         connectBtn.onclick = async () => {
             try {
                 statusText.innerText = "Keresés...";
-                const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ namePrefix: "Kode" }],
+                bleDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: "USB relay" }],
                     optionalServices: [SERVICE_UUID]
                 });
+                bleDevice.addEventListener("gattserverdisconnected", onDisconnected);
+
                 statusText.innerText = "Kapcsolódás...";
-                const server = await device.gatt.connect();
+                const server = await bleDevice.gatt.connect();
                 const service = await server.getPrimaryService(SERVICE_UUID);
                 rxChar = await service.getCharacteristic(RX_CHAR_UUID);
                 txChar = await service.getCharacteristic(TX_CHAR_UUID);
@@ -221,23 +253,21 @@
                 txChar.addEventListener("characteristicvaluechanged", handleNotifications);
                 await rxChar.writeValue(enc.encode("SYNC"));
 
-                statusText.innerText = "Csatlakozva: " + device.name;
+                statusText.innerText = "Csatlakozva: " + bleDevice.name;
                 statusText.style.color = "#00e676";
                 connectBtn.style.display = "none";
+                disconnectBtn.style.display = "block";
                 panicBtn.style.display = "block";
-                vaultSection.style.display = "flex";
+                vaultWrapper.style.display = "flex";
                 buttons.forEach(b => b.disabled = false);
-
-                device.addEventListener("gattserverdisconnected", () => {
-                    statusText.innerText = "Kapcsolat megszakadt";
-                    statusText.style.color = "#ff5252";
-                    connectBtn.style.display = "block";
-                    panicBtn.style.display = "none";
-                    vaultSection.style.display = "none";
-                    buttons.forEach(b => b.disabled = true);
-                });
             } catch (e) {
                 statusText.innerText = "Hiba: " + e.message;
+            }
+        };
+
+        disconnectBtn.onclick = () => {
+            if (bleDevice && bleDevice.gatt.connected) {
+                bleDevice.gatt.disconnect();
             }
         };
 
