@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kode Dot Relé Vezérlő</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        h1 { font-size: 1.5rem; margin-bottom: 10px; }
+        #status { font-size: 0.9rem; color: #888; margin-bottom: 20px; }
+        #connectBtn {
+            background-color: #2979ff;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1rem;
+            border-radius: 12px;
+            cursor: pointer;
+            margin-bottom: 25px;
+            width: 100%;
+            max-width: 400px;
+            font-weight: bold;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            max-width: 400px;
+        }
+        .relay-btn {
+            background-color: #1e1e1e;
+            border: 2px solid #333;
+            color: #bbb;
+            padding: 25px 10px;
+            border-radius: 16px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .relay-btn.active {
+            background-color: #00c853;
+            border-color: #00e676;
+            color: #000;
+            box-shadow: 0 0 15px rgba(0, 200, 83, 0.4);
+        }
+        .relay-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <h1>Kode Dot Relé Modul</h1>
+    <div id="status">Nincs csatlakoztatva</div>
+    <button id="connectBtn">Csatlakozás (BLE)</button>
+
+    <div class="grid" id="relayGrid"></div>
+
+    <script>
+        // Ezeknek az UUID-knak meg kell egyezniük az ESP32 kódban lévőkkel!
+        const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+        const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+        let bleCharacteristic = null;
+        const relayStates = [false, false, false, false, false, false];
+        const relayNames = ["1. Relé", "2. Relé", "3. Relé", "4. Relé", "5. Relé", "6. Relé"];
+
+        const grid = document.getElementById("relayGrid");
+        const statusText = document.getElementById("status");
+        const connectBtn = document.getElementById("connectBtn");
+
+        // 6 gomb generálása
+        relayNames.forEach((name, index) => {
+            const btn = document.createElement("button");
+            btn.className = "relay-btn";
+            btn.innerText = name;
+            btn.disabled = true;
+            btn.onclick = () => toggleRelay(index, btn);
+            grid.appendChild(btn);
+        });
+
+        // Csatlakozás a Kode Dothoz
+        connectBtn.onclick = async () => {
+            try {
+                statusText.innerText = "Eszköz keresése...";
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: "Kode" }],
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                statusText.innerText = "Kapcsolódás...";
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+                statusText.innerText = "Csatlakozva: " + device.name;
+                statusText.style.color = "#00e676";
+                connectBtn.style.display = "none";
+                document.querySelectorAll(".relay-btn").forEach(b => b.disabled = false);
+
+                device.addEventListener("gattserverdisconnected", () => {
+                    statusText.innerText = "Kapcsolat megszakadt";
+                    statusText.style.color = "#ff5252";
+                    connectBtn.style.display = "block";
+                    document.querySelectorAll(".relay-btn").forEach(b => b.disabled = true);
+                });
+            } catch (error) {
+                statusText.innerText = "Hiba: " + error.message;
+            }
+        };
+
+        // Parancs küldése (pl. "1:1" vagy "1:0")
+        async function toggleRelay(index, btn) {
+            if (!bleCharacteristic) return;
+            const newState = !relayStates[index];
+            const command = `${index + 1}:${newState ? 1 : 0}`;
+            
+            try {
+                const encoder = new TextEncoder();
+                await bleCharacteristic.writeValue(encoder.encode(command));
+                relayStates[index] = newState;
+                btn.classList.toggle("active", newState);
+            } catch (error) {
+                alert("Küldési hiba: " + error);
+            }
+        }
+    </script>
+</body>
+</html>
+
