@@ -239,9 +239,9 @@
             try {
                 statusText.innerText = "Keresés...";
                 bleDevice = await navigator.bluetooth.requestDevice({
-                    filters: [{ namePrefix: "USB relay" }],
-                    optionalServices: [SERVICE_UUID]
+                    filters: [{ services: [SERVICE_UUID] }]
                 });
+
                 bleDevice.addEventListener("gattserverdisconnected", onDisconnected);
 
                 statusText.innerText = "Kapcsolódás...";
