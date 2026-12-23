@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Relé Vezérlő</title>
+    <title>PLC & Relé Vezérlő</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -14,223 +14,218 @@
             align-items: center;
             padding: 20px;
             margin: 0;
-            user-select: none;
         }
-        h1 { font-size: 1.5rem; margin-bottom: 8px; }
-        #status { font-size: 0.9rem; color: #888; margin-bottom: 20px; }
+        h1 { font-size: 1.4rem; margin-bottom: 6px; }
+        h2 { font-size: 1.1rem; margin: 25px 0 12px 0; color: #bbb; width: 100%; max-width: 400px; border-bottom: 1px solid #2c2c2c; padding-bottom: 6px; }
+        #status { font-size: 0.9rem; color: #888; margin-bottom: 18px; }
         #connectBtn {
-            background-color: #2979ff;
-            color: white;
-            border: none;
-            padding: 14px 28px;
-            font-size: 1rem;
-            border-radius: 12px;
-            cursor: pointer;
-            margin-bottom: 20px;
-            width: 100%;
-            max-width: 400px;
-            font-weight: bold;
+            background-color: #2979ff; color: white; border: none; padding: 14px 28px;
+            font-size: 1rem; border-radius: 12px; cursor: pointer; margin-bottom: 20px;
+            width: 100%; max-width: 400px; font-weight: bold;
         }
-        .grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            width: 100%;
-            max-width: 400px;
-        }
-        .card {
-            background-color: #1a1a1a;
-            border: 1px solid #2c2c2c;
-            border-radius: 16px;
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 400px; }
+        .card { background-color: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
         .relay-btn {
-            background-color: #242424;
-            border: 2px solid #383838;
-            color: #ccc;
-            padding: 22px 10px;
-            border-radius: 12px;
-            font-size: 1.1rem;
-            font-weight: bold;
-            cursor: pointer;
-            transition: all 0.15s;
+            background-color: #242424; border: 2px solid #383838; color: #ccc; padding: 20px 10px;
+            border-radius: 12px; font-size: 1.05rem; font-weight: bold; cursor: pointer; transition: all 0.15s; user-select: none;
         }
-        .relay-btn.active {
-            background-color: #00c853;
-            border-color: #00e676;
-            color: #000;
-            box-shadow: 0 0 15px rgba(0, 200, 83, 0.4);
-        }
+        .relay-btn.active { background-color: #00c853; border-color: #00e676; color: #000; box-shadow: 0 0 15px rgba(0, 200, 83, 0.4); }
         .relay-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        
-        /* Csúszka (Toggle Switch) stílusa */
-        .mode-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 0.78rem;
-            color: #999;
-            padding: 0 4px;
-        }
-        .switch {
-            position: relative;
-            display: inline-block;
-            width: 40px;
-            height: 22px;
-        }
+        .mode-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: #999; padding: 0 4px; }
+        .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background-color: #333;
-            transition: .2s;
-            border-radius: 22px;
-        }
-        .slider:before {
-            position: absolute;
-            content: "";
-            height: 16px;
-            width: 16px;
-            left: 3px;
-            bottom: 3px;
-            background-color: #bbb;
-            transition: .2s;
-            border-radius: 50%;
-        }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .2s; border-radius: 22px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: #bbb; transition: .2s; border-radius: 50%; }
         input:checked + .slider { background-color: #ff9100; }
-        input:checked + .slider:before {
-            transform: translateX(18px);
-            background-color: #fff;
-        }
-        #panicBtn {
-            margin-top: 20px;
-            background-color: #b71c1c;
-            color: white;
-            border: none;
-            padding: 14px;
-            border-radius: 12px;
-            font-size: 1rem;
-            font-weight: bold;
-            width: 100%;
-            max-width: 400px;
-            cursor: pointer;
-            display: none;
-        }
-        #panicBtn:active { background-color: #d32f2f; }
+        input:checked + .slider:before { transform: translateX(18px); background-color: #fff; }
+        #panicBtn { margin-top: 15px; background-color: #b71c1c; color: white; border: none; padding: 13px; border-radius: 12px; font-size: 0.95rem; font-weight: bold; width: 100%; max-width: 400px; cursor: pointer; display: none; }
+        #vaultSection { width: 100%; max-width: 400px; display: none; flex-direction: column; gap: 10px; }
+        .input-box { background-color: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+        input[type="text"] { background-color: #242424; border: 1px solid #3a3a3a; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; outline: none; }
+        #addBtn { background-color: #2979ff; color: #fff; border: none; padding: 10px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95rem; }
+        .proj-item { background-color: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .proj-info { display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+        .proj-id { font-weight: bold; color: #4fc3f7; font-size: 0.95rem; }
+        .proj-desc { font-size: 0.8rem; color: #999; }
+        .proj-pass { font-family: monospace; font-size: 0.95rem; color: #e0e0e0; background: #252525; padding: 3px 6px; border-radius: 4px; display: inline-block; margin-top: 2px; }
+        .proj-actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .copy-btn { background-color: #2e7d32; color: white; border: none; padding: 8px 12px; border-radius: 8px; font-size: 0.85rem; font-weight: bold; cursor: pointer; }
+        .del-btn { background-color: #333; color: #ff5252; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
-
-    <h1>Relé Vezérlő</h1>
+    <h1>PLC & Relé Vezérlő</h1>
     <div id="status">Nincs csatlakoztatva</div>
     <button id="connectBtn">Csatlakozás (BLE)</button>
-
     <div class="grid" id="relayGrid"></div>
     <button id="panicBtn">MINDEN KIKAPCSOLÁSA</button>
+    <div id="vaultSection">
+        <h2>Projekt Jelszavak (ESP32 Memória)</h2>
+        <div class="input-box">
+            <input type="text" id="projId" placeholder="Projektszám (pl. PRJ-2026-12)">
+            <input type="text" id="projDesc" placeholder="Eszköz / Megjegyzés (pl. G120C / S7-1200)">
+            <input type="text" id="projPass" placeholder="Jelszó / PIN">
+            <button id="addBtn">Mentés az eszközre</button>
+        </div>
+        <input type="text" id="searchInput" placeholder="Keresés projektszámra vagy eszközre...">
+        <div id="projectList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+    </div>
 
-    <script>
+        <script>
         const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
         const RX_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
         const TX_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a9";
 
-        let rxCharacteristic = null;
-        let txCharacteristic = null;
+        let rxChar = null;
+        let txChar = null;
         const relayStates = [false, false, false, false];
         const pulseModes = [false, false, false, false];
         const relayNames = ["1. Relé", "2. Relé", "3. Relé", "4. Relé"];
         const buttons = [];
+        let projects = [];
 
         const grid = document.getElementById("relayGrid");
         const statusText = document.getElementById("status");
         const connectBtn = document.getElementById("connectBtn");
         const panicBtn = document.getElementById("panicBtn");
-        const encoder = new TextEncoder();
-        const decoder = new TextDecoder();
+        const vaultSection = document.getElementById("vaultSection");
+        const projectList = document.getElementById("projectList");
+        const searchInput = document.getElementById("searchInput");
 
-        relayNames.forEach((name, index) => {
+        const enc = new TextEncoder();
+        const dec = new TextDecoder();
+
+        relayNames.forEach((name, idx) => {
             const card = document.createElement("div");
             card.className = "card";
-
             const btn = document.createElement("button");
             btn.className = "relay-btn";
             btn.innerText = name;
             btn.disabled = true;
-            btn.onclick = () => triggerRelay(index);
+            btn.onclick = () => triggerRelay(idx);
             buttons.push(btn);
 
             const modeRow = document.createElement("div");
             modeRow.className = "mode-row";
-
             const modeLabel = document.createElement("span");
             modeLabel.innerText = "Kapcsoló";
 
             const label = document.createElement("label");
             label.className = "switch";
-            const checkbox = document.createElement("input");
-            checkbox.type = "checkbox";
-            checkbox.onchange = (e) => {
-                pulseModes[index] = e.target.checked;
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.onchange = (e) => {
+                pulseModes[idx] = e.target.checked;
                 modeLabel.innerText = e.target.checked ? "Impulzus (0.5s)" : "Kapcsoló";
                 modeLabel.style.color = e.target.checked ? "#ff9100" : "#999";
             };
-
             const slider = document.createElement("span");
             slider.className = "slider";
-
-            label.appendChild(checkbox);
+            label.appendChild(cb);
             label.appendChild(slider);
             modeRow.appendChild(modeLabel);
             modeRow.appendChild(label);
-
             card.appendChild(btn);
             card.appendChild(modeRow);
             grid.appendChild(card);
         });
 
         function updateUI() {
-            for (let i = 0; i < 4; i++) {
-                buttons[i].classList.toggle("active", relayStates[i]);
-            }
+            buttons.forEach((b, i) => b.classList.toggle("active", relayStates[i]));
         }
 
-        function handleNotifications(event) {
-            const value = decoder.decode(event.target.value);
-            if (value.length >= 4) {
-                for (let i = 0; i < 4; i++) {
-                    relayStates[i] = (value[i] === '1');
+        function renderProjects() {
+            const f = searchInput.value.toLowerCase();
+            projectList.innerHTML = "";
+            projects.forEach((p, idx) => {
+                if (f && !p.id.toLowerCase().includes(f) && !p.desc.toLowerCase().includes(f)) return;
+                const item = document.createElement("div");
+                item.className = "proj-item";
+                const info = document.createElement("div");
+                info.className = "proj-info";
+
+                const idEl = document.createElement("span");
+                idEl.className = "proj-id";
+                idEl.innerText = p.id;
+                info.appendChild(idEl);
+
+                if (p.desc) {
+                    const descEl = document.createElement("span");
+                    descEl.className = "proj-desc";
+                    descEl.innerText = p.desc;
+                    info.appendChild(descEl);
                 }
+
+                const passEl = document.createElement("span");
+                passEl.className = "proj-pass";
+                passEl.innerText = p.pass;
+                info.appendChild(passEl);
+
+                const actions = document.createElement("div");
+                actions.className = "proj-actions";
+                const copyBtn = document.createElement("button");
+                copyBtn.className = "copy-btn";
+                copyBtn.innerText = "Másol";
+                copyBtn.onclick = () => {
+                    navigator.clipboard.writeText(p.pass);
+                    copyBtn.innerText = "Kész!";
+                    setTimeout(() => copyBtn.innerText = "Másol", 1200);
+                };
+                const delBtn = document.createElement("button");
+                delBtn.className = "del-btn";
+                delBtn.innerText = "X";
+                delBtn.onclick = async () => {
+                    if (confirm("Törlöd: " + p.id + "?")) {
+                        await rxChar.writeValue(enc.encode("DEL:" + idx));
+                    }
+                };
+                actions.appendChild(copyBtn);
+                actions.appendChild(delBtn);
+                item.appendChild(info);
+                item.appendChild(actions);
+                projectList.appendChild(item);
+            });
+        }
+
+        searchInput.oninput = renderProjects;
+
+        function handleNotifications(event) {
+            const msg = dec.decode(event.target.value);
+            if (msg.startsWith("S:")) {
+                const bits = msg.substring(2);
+                for (let i = 0; i < 4; i++) relayStates[i] = (bits[i] === "1");
                 updateUI();
+            } else if (msg === "P_START") {
+                projects = [];
+            } else if (msg.startsWith("P:")) {
+                const parts = msg.substring(2).split("|");
+                if (parts.length >= 3) projects.push({ id: parts[0], desc: parts[1], pass: parts[2] });
+            } else if (msg === "P_END") {
+                renderProjects();
             }
         }
 
         connectBtn.onclick = async () => {
             try {
-                statusText.innerText = "Eszköz keresése...";
+                statusText.innerText = "Keresés...";
                 const device = await navigator.bluetooth.requestDevice({
                     filters: [{ namePrefix: "Kode" }],
                     optionalServices: [SERVICE_UUID]
                 });
-
                 statusText.innerText = "Kapcsolódás...";
                 const server = await device.gatt.connect();
                 const service = await server.getPrimaryService(SERVICE_UUID);
-                
-                rxCharacteristic = await service.getCharacteristic(RX_CHAR_UUID);
-                txCharacteristic = await service.getCharacteristic(TX_CHAR_UUID);
-
-                await txCharacteristic.startNotifications();
-                txCharacteristic.addEventListener("characteristicvaluechanged", handleNotifications);
-
-                await rxCharacteristic.writeValue(encoder.encode("SYNC"));
+                rxChar = await service.getCharacteristic(RX_CHAR_UUID);
+                txChar = await service.getCharacteristic(TX_CHAR_UUID);
+                await txChar.startNotifications();
+                txChar.addEventListener("characteristicvaluechanged", handleNotifications);
+                await rxChar.writeValue(enc.encode("SYNC"));
 
                 statusText.innerText = "Csatlakozva: " + device.name;
                 statusText.style.color = "#00e676";
                 connectBtn.style.display = "none";
                 panicBtn.style.display = "block";
+                vaultSection.style.display = "flex";
                 buttons.forEach(b => b.disabled = false);
 
                 device.addEventListener("gattserverdisconnected", () => {
@@ -238,32 +233,34 @@
                     statusText.style.color = "#ff5252";
                     connectBtn.style.display = "block";
                     panicBtn.style.display = "none";
+                    vaultSection.style.display = "none";
                     buttons.forEach(b => b.disabled = true);
                 });
-            } catch (error) {
-                statusText.innerText = "Hiba: " + error.message;
+            } catch (e) {
+                statusText.innerText = "Hiba: " + e.message;
             }
         };
 
-        async function triggerRelay(index) {
-            if (!rxCharacteristic) return;
-            let command = pulseModes[index]
-                ? `${index + 1}:P`
-                : `${index + 1}:${!relayStates[index] ? 1 : 0}`;
-            try {
-                await rxCharacteristic.writeValue(encoder.encode(command));
-            } catch (error) {
-                console.error("Küldési hiba:", error);
-            }
+        async function triggerRelay(i) {
+            if (!rxChar) return;
+            const cmd = pulseModes[i] ? `${i + 1}:P` : `${i + 1}:${!relayStates[i] ? 1 : 0}`;
+            await rxChar.writeValue(enc.encode(cmd));
         }
 
         panicBtn.onclick = async () => {
-            if (!rxCharacteristic) return;
-            try {
-                await rxCharacteristic.writeValue(encoder.encode("OFF"));
-            } catch (error) {
-                console.error("Küldési hiba:", error);
-            }
+            if (rxChar) await rxChar.writeValue(enc.encode("OFF"));
+        };
+
+        document.getElementById("addBtn").onclick = async () => {
+            if (!rxChar) return;
+            const id = document.getElementById("projId").value.replaceAll("|", "-").trim();
+            const desc = document.getElementById("projDesc").value.replaceAll("|", "-").trim();
+            const pass = document.getElementById("projPass").value.replaceAll("|", "-").trim();
+            if (!id || !pass) return alert("A projektszám és a jelszó kötelező!");
+            await rxChar.writeValue(enc.encode(`ADD:${id}|${desc}|${pass}`));
+            document.getElementById("projId").value = "";
+            document.getElementById("projDesc").value = "";
+            document.getElementById("projPass").value = "";
         };
     </script>
 </body>
