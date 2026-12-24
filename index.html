@@ -64,20 +64,20 @@
     <button id="panicBtn">MINDEN KIKAPCSOLÁSA</button>
     <div id="vaultWrapper">
         <button id="vaultToggleBtn">
-            <span id="vaultTitle">🔒 Projekt Jelszavak</span>
+            <span id="vaultTitle">🔒 Projekt Jelszavak (AES-256)</span>
             <span id="vaultArrow">▼</span>
         </button>
         <div id="authBox">
             <input type="password" id="pinInput" placeholder="Add meg a mesterjelszót...">
             <button id="unlockBtn" class="blue-btn">Feloldás</button>
-            <div id="authError" style="color: #ff5252; font-size: 0.85rem; display: none;">Hibás jelszó!</div>
+            <div id="authError" style="color: #ff5252; font-size: 0.85rem; display: none;"></div>
         </div>
         <div id="vaultContent">
             <div class="input-box">
                 <input type="text" id="projId" placeholder="Projektszám (pl. PRJ-2026-12)">
                 <input type="text" id="projDesc" placeholder="Eszköz / Megjegyzés (pl. G120C / S7-1200)">
                 <input type="text" id="projPass" placeholder="Jelszó / PIN">
-                <button id="addBtn" class="blue-btn">Mentés az eszközre</button>
+                <button id="addBtn" class="blue-btn">Titkosított mentés</button>
             </div>
             <input type="text" id="searchInput" placeholder="Keresés projektszámra vagy eszközre...">
             <div id="projectList" style="display: flex; flex-direction: column; gap: 8px;"></div>
@@ -93,6 +93,7 @@
         let rxChar = null;
         let txChar = null;
         let isUnlocked = false;
+        let cryptoKey = null;
         const relayStates = [false, false, false, false];
         const pulseModes = [false, false, false, false];
         const relayNames = ["1. Relé", "2. Relé", "3. Relé", "4. Relé"];
@@ -119,6 +120,39 @@
         const enc = new TextEncoder();
         const dec = new TextDecoder();
 
+        // AES-GCM titkosító kulcs előállítása a mesterjelszóból
+        async function deriveKey(pin) {
+            const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+            return crypto.subtle.deriveKey(
+                { name: "PBKDF2", salt: enc.encode("USB_Relay_Salt_2026"), iterations: 100000, hash: "SHA-256" },
+                keyMaterial,
+                { name: "AES-GCM", length: 256 },
+                false,
+                ["encrypt", "decrypt"]
+            );
+        }
+
+        async function encryptText(plain) {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, cryptoKey, enc.encode(plain));
+            const combined = new Uint8Array(iv.length + cipher.byteLength);
+            combined.set(iv);
+            combined.set(new Uint8Array(cipher), iv.length);
+            return btoa(String.fromCharCode(...combined));
+        }
+
+        async function decryptText(b64) {
+            try {
+                const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+                const iv = raw.slice(0, 12);
+                const data = raw.slice(12);
+                const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, cryptoKey, data);
+                return dec.decode(plain);
+            } catch (e) {
+                return null;
+            }
+        }
+
         vaultToggleBtn.onclick = () => {
             if (!isUnlocked) {
                 const open = authBox.style.display === "flex";
@@ -137,13 +171,13 @@
             const pin = pinInput.value.trim();
             if (!pin) return;
             authError.style.display = "none";
+            cryptoKey = await deriveKey(pin);
             await rxChar.writeValue(enc.encode("AUTH:" + pin));
         };
 
         pinInput.addEventListener("keypress", (e) => {
             if (e.key === "Enter") unlockBtn.click();
         });
-
         relayNames.forEach((name, idx) => {
             const card = document.createElement("div");
             card.className = "card";
@@ -178,6 +212,7 @@
             card.appendChild(modeRow);
             grid.appendChild(card);
         });
+
         function updateUI() {
             buttons.forEach((b, i) => b.classList.toggle("active", relayStates[i]));
         }
@@ -237,7 +272,7 @@
 
         searchInput.oninput = renderProjects;
 
-        function handleNotifications(event) {
+        async function handleNotifications(event) {
             const msg = dec.decode(event.target.value);
             if (msg.startsWith("S:")) {
                 const bits = msg.substring(2);
@@ -248,16 +283,26 @@
                 pinInput.value = "";
                 authBox.style.display = "none";
                 vaultContent.style.display = "flex";
-                vaultTitle.innerText = "🔓 Projekt Jelszavak";
+                vaultTitle.innerText = "🔓 Projekt Jelszavak (AES-256)";
                 vaultArrow.innerText = "▲";
-            } else if (msg === "AUTH_FAIL") {
+            } else if (msg.startsWith("AUTH_FAIL:")) {
+                const rem = msg.substring(10);
+                authError.innerText = "Hibás jelszó! Hátralévő próbálkozás: " + rem;
+                authError.style.display = "block";
+                pinInput.value = "";
+            } else if (msg.startsWith("AUTH_LOCK:")) {
+                const sec = msg.substring(10);
+                authError.innerText = "Túl sok hibás próbálkozás! Zárolva még " + sec + " mp-ig.";
                 authError.style.display = "block";
                 pinInput.value = "";
             } else if (msg === "P_START") {
                 projects = [];
             } else if (msg.startsWith("P:")) {
-                const parts = msg.substring(2).split("|");
-                if (parts.length >= 3) projects.push({ id: parts[0], desc: parts[1], pass: parts[2] });
+                const decrypted = await decryptText(msg.substring(2));
+                if (decrypted) {
+                    const parts = decrypted.split("|");
+                    if (parts.length >= 3) projects.push({ id: parts[0], desc: parts[1], pass: parts[2] });
+                }
             } else if (msg === "P_END") {
                 renderProjects();
             }
@@ -265,9 +310,11 @@
 
         function onDisconnected() {
             isUnlocked = false;
+            cryptoKey = null;
             projects = [];
             projectList.innerHTML = "";
             pinInput.value = "";
+            authError.style.display = "none";
             statusText.innerText = "Kapcsolat bontva";
             statusText.style.color = "#ff5252";
             connectBtn.style.display = "block";
@@ -276,7 +323,7 @@
             vaultWrapper.style.display = "none";
             authBox.style.display = "none";
             vaultContent.style.display = "none";
-            vaultTitle.innerText = "🔒 Projekt Jelszavak";
+            vaultTitle.innerText = "🔒 Projekt Jelszavak (AES-256)";
             vaultArrow.innerText = "▼";
             buttons.forEach(b => b.disabled = true);
         }
@@ -327,12 +374,13 @@
         };
 
         document.getElementById("addBtn").onclick = async () => {
-            if (!rxChar || !isUnlocked) return;
+            if (!rxChar || !isUnlocked || !cryptoKey) return;
             const id = document.getElementById("projId").value.replaceAll("|", "-").trim();
             const desc = document.getElementById("projDesc").value.replaceAll("|", "-").trim();
             const pass = document.getElementById("projPass").value.replaceAll("|", "-").trim();
             if (!id || !pass) return alert("A projektszám és a jelszó kötelező!");
-            await rxChar.writeValue(enc.encode(`ADD:${id}|${desc}|${pass}`));
+            const cipher = await encryptText(`${id}|${desc}|${pass}`);
+            await rxChar.writeValue(enc.encode("ADD:" + cipher));
             document.getElementById("projId").value = "";
             document.getElementById("projDesc").value = "";
             document.getElementById("projPass").value = "";
