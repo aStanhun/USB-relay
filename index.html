@@ -22,7 +22,7 @@
         .card { background-color: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
         .relay-btn {
             background-color: #242424; border: 2px solid #383838; color: #ccc; padding: 20px 10px;
-            border-radius: 12px; font-size: 1.05rem; font-weight: bold; cursor: pointer; transition: all 0.15s; user-select: none;
+            border-radius: 12px; font-size: 1.05rem; font-weight: bold; cursor: pointer; transition: all 0.1s; user-select: none; touch-action: manipulation;
         }
         .relay-btn.active { background-color: #00c853; border-color: #00e676; color: #000; box-shadow: 0 0 15px rgba(0, 200, 83, 0.4); }
         .relay-btn:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -33,7 +33,7 @@
         .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: #bbb; transition: .2s; border-radius: 50%; }
         input:checked + .slider { background-color: #ff9100; }
         input:checked + .slider:before { transform: translateX(18px); background-color: #fff; }
-        #panicBtn { margin-top: 15px; background-color: #b71c1c; color: white; border: none; padding: 13px; border-radius: 12px; font-size: 0.95rem; font-weight: bold; width: 100%; max-width: 400px; cursor: pointer; display: none; }
+        #panicBtn { margin-top: 15px; background-color: #b71c1c; color: white; border: none; padding: 13px; border-radius: 12px; font-size: 0.95rem; font-weight: bold; width: 100%; max-width: 400px; cursor: pointer; display: none; touch-action: manipulation; }
         #vaultWrapper { width: 100%; max-width: 400px; margin-top: 18px; display: none; flex-direction: column; }
         #vaultToggleBtn {
             background-color: #1e1e1e; color: #e0e0e0; border: 1px solid #333; padding: 13px 16px;
@@ -120,7 +120,6 @@
         const enc = new TextEncoder();
         const dec = new TextDecoder();
 
-        // AES-GCM titkosító kulcs előállítása a mesterjelszóból
         async function deriveKey(pin) {
             const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
             return crypto.subtle.deriveKey(
@@ -343,7 +342,7 @@
                 txChar = await service.getCharacteristic(TX_CHAR_UUID);
                 await txChar.startNotifications();
                 txChar.addEventListener("characteristicvaluechanged", handleNotifications);
-                await rxChar.writeValue(enc.encode("SYNC"));
+                await rxChar.writeValueWithoutResponse(enc.encode("SYNC"));
 
                 statusText.innerText = "Csatlakozva: USB relay V3.0";
                 statusText.style.color = "#00e676";
@@ -366,11 +365,11 @@
         async function triggerRelay(i) {
             if (!rxChar) return;
             const cmd = pulseModes[i] ? `${i + 1}:P` : `${i + 1}:${!relayStates[i] ? 1 : 0}`;
-            await rxChar.writeValue(enc.encode(cmd));
+            await rxChar.writeValueWithoutResponse(enc.encode(cmd));
         }
 
         panicBtn.onclick = async () => {
-            if (rxChar) await rxChar.writeValue(enc.encode("OFF"));
+            if (rxChar) await rxChar.writeValueWithoutResponse(enc.encode("OFF"));
         };
 
         document.getElementById("addBtn").onclick = async () => {
