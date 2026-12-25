@@ -1,0 +1,24 @@
+# Biztonság: Soha ne töltsük fel a lementett jelszólistákat!
+*.csv
+
+# EAGLE biztonsági mentések és ideiglenes fájlok
+*.b#*
+*.s#*
+*.l#*
+*.epf
+*.erc
+*.pro
+
+# Arduino IDE fordítási és ideiglenes fájlok
+*.bin
+*.elf
+*.hex
+*.map
+build/
+
+# Operációs rendszer és szerkesztő szemétfájlok (Linux / Windows / macOS)
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.vscode/
